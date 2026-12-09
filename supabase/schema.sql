@@ -1,0 +1,14 @@
+-- ===========================================================================
+-- DEPRECATED — do not run this file.
+--
+-- The original schema defined `award_xp(amount)`, which let any browser choose its own XP
+-- amount and had no protection against repeated submissions. It was also never fully applied
+-- to the live project (the function was missing, so XP could not be saved).
+--
+-- Use the incremental, idempotent migration instead:
+--
+--     supabase/migrations/20261207_001_profiles_leaderboard_repair.sql
+--
+-- Run it in: Supabase dashboard -> SQL Editor -> New query -> paste -> Run.
+-- It is safe to run on the existing database and never deletes player data.
+-- ===========================================================================

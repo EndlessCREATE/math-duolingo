@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { supabase } from "./supabaseClient";
 import { questions as fallbackQuestions } from "./questions";
 import { parseQuestionsFromCSV } from "./sheet";
 import {
@@ -17,43 +17,45 @@ import {
 import {
   MIN_PASSWORD,
   USERNAME_RE,
-  awardXp,
+  clearAuthRedirectParams,
   describeAuthError,
   ensureProfile,
+  fetchGameConfig,
+  fetchMyActivity,
   fetchPlayers,
   isMissingSchema,
   isVirtualEmail,
   nameFromAuthUser,
+  readAuthRedirectError,
+  recordActivity,
   subscribeToProfiles,
   usernameToEmail,
 } from "./cloud";
 import { Pieter, PieterSays, QUIPS, QUIP_MS } from "./pieter";
 import { TopicIcon, iconKindForSheetTopic } from "./icons";
 import { MILESTONE_EVERY, milestoneMessage, trailingStreak } from "./milestones";
+import GraphPlot from "./components/GraphPlot";
+import { LevelHub, PathSection } from "./components/LearningPath";
+import WorkedExample from "./components/WorkedExample";
+import Mission from "./components/Mission";
+import VideoLesson from "./components/VideoLesson";
+import Assessment from "./components/Assessment";
+import { newId } from "./components/ui";
+import { DEFAULT_CONFIG, GAME_RULES, mergeConfig } from "./progression/config";
+import { LEVELS, levelById } from "./progression/levels";
+import { EXAMPLES } from "./progression/examples";
+import { MISSIONS } from "./progression/missions";
+import { videoById } from "./progression/videos";
+import { EMPTY_GUEST, applyGuestActivity, levelStatuses, nextStep } from "./progression/progress";
 
 /* ========================================================================
-   SUPABASE CLIENT (real auth + database)
+   SUPABASE
+   The client lives in app/supabaseClient.js (URL + publishable key come from
+   NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY). Security comes from Row Level
+   Security + the record_activity() function in supabase/migrations, never from hiding the key.
 
-   The project URL and publishable (anon) key are hardcoded below — nothing is
-   read from process.env / .env.local. The publishable key is designed to be
-   public; security comes from Row Level Security policies on your tables
-   (see supabase/schema.sql), NOT from hiding this key. NEVER put the secret /
-   service_role key in this file.
-
-   Dashboard setup (one time):
-     1. SQL Editor → run supabase/schema.sql (profiles table, RLS, award_xp()).
-     2. Authentication → Providers → Email → turn OFF "Confirm email"
-        (username accounts use virtual @octopi.edu addresses that can't receive mail).
-     3. Authentication → Providers → Google → enable + paste the Google OAuth
-        Client ID / Secret. In Google Cloud Console add this redirect URI:
-          https://<project-ref>.supabase.co/auth/v1/callback
-     4. Authentication → URL Configuration → Redirect URLs → add
-          http://localhost:3000   (and your production URL)
+   Dashboard setup (one time): see README.md → "Supabase setup".
    ======================================================================== */
-
-const supabaseUrl = "https://gdfqytvhdcfnstvvqieu.supabase.co";
-const supabaseAnonKey = "sb_publishable_eCMtd5iL9vCrExzUy-V_sw_hmwhCGWk";
-const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 /* ========================================================================
    CONSTANTS
@@ -61,11 +63,9 @@ const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 const APP_NAME = "OctoPi";
 
-const MAX_HEARTS = 3;
-const XP_PER_CORRECT = 10;
-const XP_PER_HEART_LEFT = 5;
-// A round is capped at SESSION_SIZE questions, so one round is worth at most
-// 10 x 10 + 3 x 5 = 115 XP. award_xp() in schema.sql accepts up to 150 per call.
+const MAX_HEARTS = GAME_RULES.hearts;
+// XP / points for every kind of activity are decided by the server (record_activity in
+// supabase/migrations) from game_config, with the same defaults in app/progression/config.js.
 
 const BOOT_MIN_MS = 2000; // the π logo is always shown for at least 2 seconds
 const BOOT_FADE_MS = 450; // fade-out of the boot screen
@@ -82,8 +82,6 @@ const GOOGLE_SHEET_URL =
 const STORAGE_KEY = "octopi-state-v1"; // guest progress only (signed-in data lives in Supabase)
 const LEGACY_STORAGE_KEY = "mathlingo-state-v1";
 const THEME_KEY = "octopi-theme"; // must match the inline script in layout.js
-
-const EMPTY_PROFILE = { xp: 0, streak: 0, lastActive: null };
 
 // ---- Pieter's home-page greeting manager --------------------------------------------
 const VISITED_KEY = "octopi-visited-v1"; // set on the first ever visit; its presence = "repeat visitor"
@@ -132,10 +130,18 @@ const ACCENTS = {
    HELPERS
    ======================================================================== */
 
-function todayKey(offsetDays = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  return d.toLocaleDateString("en-CA"); // YYYY-MM-DD
+/** Plain-language text for a failed reward save. The same reward can be re-sent safely. */
+function describeRewardError(error) {
+  const msg = String(error?.message ?? "");
+  if (isMissingSchema(error)) {
+    return "Couldn't save: the cloud database isn't set up yet. Run the SQL migration in supabase/migrations (see README).";
+  }
+  if (/not signed in|jwt|expired/i.test(msg) || error?.code === "28000") {
+    return "Your sign-in expired. Please log in again, then retry.";
+  }
+  if (/failed to fetch|network/i.test(msg)) return "Couldn't reach the server. Check your connection, then retry.";
+  if (error?.code === "22023") return "The server rejected that result as invalid.";
+  return `Couldn't save to the cloud${msg ? `: ${msg}` : "."}`;
 }
 
 function initialOf(name) {
@@ -461,6 +467,9 @@ function Navbar({ mode, onToggleMode, accent, onAccentChange, profile, user, onO
       </button>
 
       <div className="nav-right">
+        <div className="stat-pill lvl" title="Your level: pass a level-up assessment to raise it">
+          ⭐ <b>Lv {profile.level ?? 1}</b>
+        </div>
         <div className="stat-pill" title="Day streak">
           🔥 <b>{profile.streak}</b>
         </div>
@@ -555,7 +564,7 @@ function HeroBubble({ hero }) {
   );
 }
 
-function TopicCards({ entries, onSelect, onSelectMixed, source, total, cloud, hero, onPieterQuip }) {
+function TopicCards({ entries, onSelect, onSelectMixed, source, total, cloud, hero, onPieterQuip, pathSlot }) {
   // Keep the group order: Numbers and algebra, Relationships and shapes, then the sheet-only topics.
   const groups = [GROUP_NUMBERS, GROUP_SHAPES, GROUP_SHEET]
     .map((name) => ({ name, items: entries.filter((e) => e.group === name) }))
@@ -567,7 +576,11 @@ function TopicCards({ entries, onSelect, onSelectMixed, source, total, cloud, he
         <HeroBubble hero={hero} />
       </PieterSays>
 
+      {/* Learning path: level indicator, "up next" and the locked / unlocked levels */}
+      {pathSlot}
+
       <h1 className="section-title">What math topic are you struggling on today?</h1>
+      <p className="section-sub">Free practice: jump into any topic, any time.</p>
 
       <p className={`sync-chip ${source}`}>
         <span className="sync-dot" />
@@ -620,7 +633,7 @@ function TopicCards({ entries, onSelect, onSelectMixed, source, total, cloud, he
 
 const MEDALS = { 1: "🥇", 2: "🥈", 3: "🥉" };
 
-function Leaderboard({ league, user, onOpenAuth, cloud }) {
+function Leaderboard({ league, user, onOpenAuth, cloud, onRefresh, refreshing }) {
   return (
     <section>
       {/* Same mascot, same size as on the dashboard; he reacts to clicks like everywhere else. */}
@@ -628,14 +641,19 @@ function Leaderboard({ league, user, onOpenAuth, cloud }) {
         <Pieter size={130} />
       </div>
       <h1 className="section-title">Friends Ranking League</h1>
-      <p className="section-sub">Earn XP by finishing quizzes to climb the ranks. Scores update live.</p>
+      <p className="section-sub">Ranked by XP. Finish lessons, missions and assessments to climb. Scores update live.</p>
 
-      {cloud.status === "ok" && (
-        <p className="sync-chip live">
-          <span className="sync-dot" />
-          Live · synced with the cloud
-        </p>
-      )}
+      <div className="board-tools">
+        {cloud.status === "ok" && (
+          <p className="sync-chip live">
+            <span className="sync-dot" />
+            Live · {league.length} {league.length === 1 ? "player" : "players"}
+          </p>
+        )}
+        <button className="refresh-btn" onClick={onRefresh} disabled={refreshing}>
+          {refreshing ? "Refreshing…" : "↻ Refresh"}
+        </button>
+      </div>
       <CloudNotice cloud={cloud} />
 
       {!user && (
@@ -648,9 +666,17 @@ function Leaderboard({ league, user, onOpenAuth, cloud }) {
         </div>
       )}
 
-      {league.length === 0 ? (
+      {league.length === 0 && cloud.status === "loading" ? (
+        <div className="board" aria-busy="true" aria-label="Loading the league">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="board-skeleton" />
+          ))}
+        </div>
+      ) : league.length === 0 ? (
         <p className="board-empty">
-          {cloud.status === "loading" ? "Loading the league…" : "No players yet. Be the first on the board!"}
+          {cloud.status === "ok"
+            ? "No players yet. Log in and finish a lesson to be the first on the board!"
+            : "The league couldn't be loaded yet. Check your connection and press Refresh."}
         </p>
       ) : (
         <ol className="board">
@@ -668,6 +694,7 @@ function Leaderboard({ league, user, onOpenAuth, cloud }) {
               <span className="board-name">
                 {p.username}
                 {p.isYou && <em className="you-tag">YOU</em>}
+                <span className="lvl-chip" title={`Level ${p.level ?? 1}`}>Lv {p.level ?? 1}</span>
               </span>
               <span className="board-streak">🔥 {p.streak}</span>
               <span className="board-xp">{p.xp} XP</span>
@@ -692,111 +719,6 @@ function Hearts({ count }) {
         </span>
       ))}
     </div>
-  );
-}
-
-/* ---------- Graph plotter for sheet questions that have `graph_data` ---------- */
-
-const fmtNum = (n) => String(+n.toFixed(2)).replace("-", "−"); // typographic minus, no 1e-16 noise
-
-// A tick spacing of 1, 2, 5 or 10 × 10ⁿ that gives roughly six grid cells across `span`.
-function niceStep(span) {
-  const raw = Math.max(span, 1e-9) / 6;
-  const p = 10 ** Math.floor(Math.log10(raw));
-  const f = raw / p;
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
-}
-
-/**
- * Coordinate grid built with plain React SVG elements (no HTML injection).
- *   points: [[x, y], ...] straight from the sheet's graph_data column.
- * The range always includes the axes, grows to fit every point, and the plotted
- * points are labelled. Collinear points are drawn as one straight line running to
- * the edges of the grid; anything else is joined point to point.
- */
-function GraphPlot({ points }) {
-  const clipId = useId().replace(/:/g, "");
-  const W = 320;
-  const H = 320;
-  const pad = 34;
-
-  const xs = points.map((p) => p[0]);
-  const ys = points.map((p) => p[1]);
-  const stepX = niceStep(Math.max(...xs, 0) - Math.min(...xs, 0));
-  const stepY = niceStep(Math.max(...ys, 0) - Math.min(...ys, 0));
-  const minX = Math.floor(Math.min(...xs, 0) / stepX) * stepX - stepX;
-  const maxX = Math.ceil(Math.max(...xs, 0) / stepX) * stepX + stepX;
-  const minY = Math.floor(Math.min(...ys, 0) / stepY) * stepY - stepY;
-  const maxY = Math.ceil(Math.max(...ys, 0) / stepY) * stepY + stepY;
-
-  const sx = (x) => pad + ((x - minX) / (maxX - minX)) * (W - 2 * pad);
-  const sy = (y) => H - pad - ((y - minY) / (maxY - minY)) * (H - 2 * pad);
-
-  const ticks = (min, max, step) => {
-    const out = [];
-    for (let k = Math.ceil(min / step - 1e-9); k * step <= max + 1e-9; k++) out.push(+(k * step).toFixed(10));
-    return out;
-  };
-  const xTicks = ticks(minX, maxX, stepX);
-  const yTicks = ticks(minY, maxY, stepY);
-
-  // Are all points on one straight line? (cross product against the first two distinct points)
-  const [a] = points;
-  const b = points.find((p) => p[0] !== a[0] || p[1] !== a[1]);
-  const collinear = points.every(
-    (p) => Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) < 1e-9
-  );
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const far = (maxX - minX + maxY - minY) * 2;
-  const len = Math.hypot(dx, dy);
-  const line = collinear
-    ? { x1: a[0] - (dx / len) * far, y1: a[1] - (dy / len) * far, x2: a[0] + (dx / len) * far, y2: a[1] + (dy / len) * far }
-    : null;
-
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} width={W} role="img" aria-label={`Graph through the points ${points.map(([x, y]) => `(${fmtNum(x)}, ${fmtNum(y)})`).join(", ")}`}>
-      <defs>
-        <clipPath id={clipId}>
-          <rect x={pad} y={pad} width={W - 2 * pad} height={H - 2 * pad} />
-        </clipPath>
-      </defs>
-
-      {xTicks.map((t) => <line key={`gx${t}`} className="gl" x1={sx(t)} y1={sy(minY)} x2={sx(t)} y2={sy(maxY)} />)}
-      {yTicks.map((t) => <line key={`gy${t}`} className="gl" x1={sx(minX)} y1={sy(t)} x2={sx(maxX)} y2={sy(t)} />)}
-
-      <line className="ax" x1={sx(minX)} y1={sy(0)} x2={sx(maxX)} y2={sy(0)} />
-      <line className="ax" x1={sx(0)} y1={sy(minY)} x2={sx(0)} y2={sy(maxY)} />
-      <text className="tx acc" x={sx(maxX) - 4} y={sy(0) - 8} textAnchor="end">x</text>
-      <text className="tx acc" x={sx(0) + 9} y={sy(maxY) + 12}>y</text>
-
-      {xTicks.filter((t) => t !== 0).map((t) => (
-        <text key={`lx${t}`} className="tx soft" x={sx(t)} y={sy(0) + 15} textAnchor="middle">{fmtNum(t)}</text>
-      ))}
-      {yTicks.filter((t) => t !== 0).map((t) => (
-        <text key={`ly${t}`} className="tx soft" x={sx(0) - 7} y={sy(t) + 4} textAnchor="end">{fmtNum(t)}</text>
-      ))}
-
-      <g clipPath={`url(#${clipId})`}>
-        {line ? (
-          <line className="ln" x1={sx(line.x1)} y1={sy(line.y1)} x2={sx(line.x2)} y2={sy(line.y2)} />
-        ) : (
-          <polyline className="ln" fill="none" points={points.map(([x, y]) => `${sx(x)},${sy(y)}`).join(" ")} />
-        )}
-      </g>
-
-      {points.map(([x, y], i) => {
-        const left = sx(x) > W - pad - 60;
-        return (
-          <g key={i}>
-            <circle className="pt" cx={sx(x)} cy={sy(y)} r="5" />
-            <text className="tx" x={sx(x) + (left ? -9 : 9)} y={sy(y) - 8} textAnchor={left ? "end" : "start"}>
-              ({fmtNum(x)}, {fmtNum(y)})
-            </text>
-          </g>
-        );
-      })}
-    </svg>
   );
 }
 
@@ -1014,7 +936,7 @@ function GameOver({ info, onRetry, onHome }) {
   );
 }
 
-function Complete({ info, earnedXp, rank, signedIn, syncNote, onHome, onLeaderboard }) {
+function Complete({ info, earnedXp, earnedPoints, saving, rank, signedIn, syncNote, onRetrySave, onHome, onLeaderboard, backLabel = "CONTINUE" }) {
   return (
     <div className="center-screen">
       <div className="end-card">
@@ -1027,7 +949,7 @@ function Complete({ info, earnedXp, rank, signedIn, syncNote, onHome, onLeaderbo
         <div className="result-stats">
           <div className="result-stat xp">
             <span className="rs-label">XP EARNED</span>
-            <span className="rs-value">⚡ {earnedXp}</span>
+            <span className="rs-value">⚡ {saving || earnedXp === null ? "…" : earnedXp}</span>
           </div>
           <div className="result-stat hearts">
             <span className="rs-label">HEARTS LEFT</span>
@@ -1042,10 +964,20 @@ function Complete({ info, earnedXp, rank, signedIn, syncNote, onHome, onLeaderbo
         {!signedIn && (
           <p className="notice">Log in to save this XP and streak to the league. Guest progress stays on this device.</p>
         )}
-        {syncNote && <p className="notice error" role="alert">{syncNote}</p>}
+        {earnedPoints > 0 && <p className="end-text">🪙 Bonus: +{earnedPoints} points for a perfect round!</p>}
+        {syncNote && (
+          <p className="notice error" role="alert">
+            {syncNote}{" "}
+            {onRetrySave && (
+              <button className="link-btn" onClick={onRetrySave} disabled={saving}>
+                {saving ? "Retrying…" : "Retry saving"}
+              </button>
+            )}
+          </p>
+        )}
 
         <div className="end-actions">
-          <button className="btn big" onClick={onHome}>CONTINUE</button>
+          <button className="btn big" onClick={onHome}>{backLabel}</button>
           <button className="btn ghost big" onClick={onLeaderboard}>VIEW LEAGUE</button>
         </div>
       </div>
@@ -1074,30 +1006,48 @@ export default function Page() {
   /* ---- auth + cloud (Supabase is the single source of truth) ---- */
   const [authUser, setAuthUser] = useState(null); // Supabase auth user | null
   const [authReady, setAuthReady] = useState(false);
-  const [me, setMe] = useState(null); // my profiles row { id, username, xp, streak, last_active }
+  const [me, setMe] = useState(null); // my profiles row { id, username, xp, points, level, streak, last_active }
   const [players, setPlayers] = useState([]); // league rows from the database
   const [cloud, setCloud] = useState({ status: "loading" }); // loading | ok | setup | error
+  const [refreshing, setRefreshing] = useState(false); // manual league refresh in flight
+  const [authNotice, setAuthNotice] = useState(""); // why a Google sign-in failed (read from the redirect URL)
+
+  /* ---- progression: settings + the reward ledger keys (what the player has completed) ---- */
+  const [config, setConfig] = useState(DEFAULT_CONFIG); // defaults, overlaid with game_config from the database
+  const [cloudKeys, setCloudKeys] = useState(null); // Set of ledger keys for the signed-in player (null = loading)
 
   /* ---- guest progress (the only data kept locally) ---- */
-  const [guest, setGuest] = useState(EMPTY_PROFILE);
+  const [guest, setGuest] = useState(EMPTY_GUEST);
   const [hydrated, setHydrated] = useState(false);
 
   /* ---- ui state ---- */
   const [authOpen, setAuthOpen] = useState(false);
   const [tab, setTab] = useState("learn"); // "learn" | "leaderboard"
-  const [screen, setScreen] = useState("home"); // "home" | "quiz" | "gameover" | "complete"
-  const [plan, setPlan] = useState(null); // what the current round is: { kind: "topic", entry } | { kind: "mixed" }
+  // "home" | "level" | "example" | "mission" | "story" | "assessment" | "quiz" | "gameover" | "complete"
+  const [screen, setScreen] = useState("home");
+  const [levelId, setLevelId] = useState(null); // the level whose hub / activity is open
+  const [storyId, setStoryId] = useState(null);
+  const [assessment, setAssessment] = useState(null); // { key, questions } for the running assessment
+  const [plan, setPlan] = useState(null); // what the current round is: { kind: "topic", entry, levelId? } | { kind: "mixed" }
   const [session, setSession] = useState([]);
   const [quizKey, setQuizKey] = useState(0); // remount Quiz on retry
+  const [roundId, setRoundId] = useState(""); // idempotency key of the current practice round
   const [endInfo, setEndInfo] = useState(null);
   const [earnedXp, setEarnedXp] = useState(0);
+  const [earnedPoints, setEarnedPoints] = useState(0);
+  const [saving, setSaving] = useState(false);
   const [syncNote, setSyncNote] = useState("");
 
   const authId = authUser?.id ?? null;
   const authUserRef = useRef(null);
   const authIdRef = useRef(null);
+  const meRef = useRef(null);
+  const guestRef = useRef(EMPTY_GUEST);
+  const pendingSaveRef = useRef(null); // the practice save to re-send after a network error
   authUserRef.current = authUser;
   authIdRef.current = authId;
+  meRef.current = me;
+  guestRef.current = guest;
 
   const user = authUser
     ? {
@@ -1107,8 +1057,12 @@ export default function Page() {
       }
     : null;
   const profile = authUser
-    ? { xp: me?.xp ?? 0, streak: me?.streak ?? 0 }
-    : guest;
+    ? { xp: me?.xp ?? 0, points: me?.points ?? 0, level: me?.level ?? 1, streak: me?.streak ?? 0 }
+    : { xp: guest.xp, points: guest.points ?? 0, level: guest.level ?? 1, streak: guest.streak };
+
+  // Which lessons are done: the signed-in player's ledger, or the guest's local one.
+  const keys = useMemo(() => (authUser ? cloudKeys ?? new Set() : new Set(guest.keys ?? [])), [authUser, cloudKeys, guest.keys]);
+  const keysLoading = !!authUser && cloudKeys === null;
 
   /* ---------------- Pieter's greeting manager (home page bubble) ----------------
      heroPhase decides the base text of the bubble:
@@ -1373,11 +1327,13 @@ export default function Page() {
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+      // Older saves only had { xp, streak, lastActive }: merge them into the newer shape
+      // (points, level and the reward-ledger keys start empty).
       if (saved?.guest) {
-        setGuest(saved.guest);
+        setGuest({ ...EMPTY_GUEST, ...saved.guest, keys: Array.isArray(saved.guest.keys) ? saved.guest.keys : [] });
       } else {
         const legacy = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) ?? "null");
-        if (legacy?.profile) setGuest(legacy.profile);
+        if (legacy?.profile) setGuest({ ...EMPTY_GUEST, ...legacy.profile, keys: [] });
       }
     } catch {
       /* ignore corrupted storage */
@@ -1427,6 +1383,48 @@ export default function Page() {
   useEffect(() => {
     if (authId) setAuthOpen(false);
   }, [authId]);
+
+  // If Google (or Supabase) sent the player back with an error in the URL, explain it
+  // instead of silently showing a logged-out page.
+  useEffect(() => {
+    const message = readAuthRedirectError();
+    if (message) {
+      setAuthNotice(message);
+      clearAuthRedirectParams();
+    }
+  }, []);
+
+  /* ---------------- progression settings (game_config) ---------------- */
+  useEffect(() => {
+    let cancelled = false;
+    fetchGameConfig(supabase).then(({ config: remote }) => {
+      if (!cancelled && remote) setConfig(mergeConfig(remote));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /* ---------------- the signed-in player's reward ledger (their lesson progress) ---------------- */
+  const loadKeys = useCallback(async () => {
+    const { keys: rows, error } = await fetchMyActivity(supabase);
+    if (error) {
+      // Table missing (migration not run) or offline: treat as "nothing completed" but keep playing.
+      setCloudKeys((prev) => prev ?? new Set());
+      if (isMissingSchema(error)) setCloud({ status: "setup" });
+      return false;
+    }
+    setCloudKeys(new Set(rows));
+    return true;
+  }, []);
+
+  useEffect(() => {
+    if (!authId) {
+      setCloudKeys(null);
+      return;
+    }
+    loadKeys();
+  }, [authId, loadKeys]);
 
   /* ---------------- cloud: my profile, league, realtime ---------------- */
   const upsertPlayer = useCallback((row) => {
@@ -1613,6 +1611,7 @@ export default function Page() {
         provider: "google",
         options: {
           redirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
+          queryParams: { prompt: "select_account" }, // always let the player pick which Google account
         },
       });
       if (error) return { ok: false, error: error.message };
@@ -1634,6 +1633,92 @@ export default function Page() {
     setScreen("home");
   }
 
+  /* ---------------- rewards ----------------
+     ONE entry point for every reward in the app: practice rounds, worked examples, missions,
+     story videos and assessments all call award(kind, ref, detail).
+       signed in -> the database function record_activity() decides the reward, stores one ledger row
+                    per (player, kind:ref), and ignores repeats, so a double click or a retry can't
+                    pay twice. The league sees the new numbers through Realtime.
+       guest     -> the same maths run locally (applyGuestActivity) and stay on this device. */
+  const award = useCallback(
+    async (kind, ref, detail = {}) => {
+      if (authIdRef.current) {
+        if (!meRef.current) {
+          return { ok: false, error: "Your profile is still loading. Wait a moment, then retry." };
+        }
+        const { result, error } = await recordActivity(supabase, kind, ref, detail);
+        if (error) {
+          if (isMissingSchema(error)) setCloud({ status: "setup" });
+          return { ok: false, error: describeRewardError(error) };
+        }
+        setMe(result.profile);
+        upsertPlayer(result.profile);
+        await loadKeys(); // so the learning path reflects the new reward immediately
+        return {
+          ok: true,
+          xp: result.xp ?? 0,
+          points: result.points ?? 0,
+          duplicate: !!result.duplicate,
+          passed: !!result.passed,
+          levelUp: !!result.level_up,
+          playerLevel: result.profile?.level,
+        };
+      }
+      const { state, result } = applyGuestActivity(guestRef.current, kind, ref, detail, config);
+      guestRef.current = state; // so two awards in a row both see the latest guest state
+      setGuest(state);
+      return {
+        ok: true,
+        xp: result.xp,
+        points: result.points,
+        duplicate: result.duplicate,
+        passed: result.passed,
+        levelUp: result.level_up,
+        playerLevel: state.level,
+      };
+    },
+    [config, loadKeys, upsertPlayer]
+  );
+
+  /* ---------------- learning path navigation ---------------- */
+  const statuses = useMemo(() => levelStatuses(keys), [keys]);
+  const nextUp = useMemo(() => nextStep(keys), [keys]);
+  const activeLevel = levelById(levelId);
+  const activeItem = statuses.find((s) => s.level.id === levelId) ?? null;
+
+  function openLevel(id) {
+    setLevelId(id);
+    setScreen("level");
+  }
+
+  function startAssessment(level) {
+    const entry = entries.find((e) => e.key === level.topicKey);
+    if (!entry) return;
+    const item = statuses.find((s) => s.level.id === level.id);
+    setAssessment({
+      key: newId(),
+      questions: buildTopicSession(entry, questions, config.assessment_questions),
+      alreadyPassed: !!item?.progress.passed, // captured now, so the result screen stays truthful after passing
+    });
+    setScreen("assessment");
+  }
+
+  function startActivity(id, activity, extra) {
+    const level = levelById(id);
+    if (!level) return;
+    setLevelId(id);
+    if (activity === "example") setScreen("example");
+    else if (activity === "mission") setScreen("mission");
+    else if (activity === "story") {
+      setStoryId(extra);
+      setScreen("story");
+    } else if (activity === "assessment") startAssessment(level);
+    else if (activity === "practice") {
+      const entry = entries.find((e) => e.key === level.topicKey);
+      if (entry) startPlan({ kind: "topic", entry, levelId: level.id });
+    }
+  }
+
   /* ---------------- quiz flow ---------------- */
   function startPlan(nextPlan) {
     const round =
@@ -1643,6 +1728,7 @@ export default function Page() {
     setPlan(nextPlan);
     setSession(round);
     setQuizKey((k) => k + 1);
+    setRoundId(newId()); // the idempotency key: this round can only ever be rewarded once
     setScreen("quiz");
   }
 
@@ -1651,43 +1737,49 @@ export default function Page() {
     setScreen("home");
   }
 
-  async function handleComplete(info) {
-    const earned = info.correct * XP_PER_CORRECT + info.heartsLeft * XP_PER_HEART_LEFT;
-    setEarnedXp(earned);
-    setEndInfo(info);
-    setSyncNote("");
-    setScreen("complete");
+  // Leave a practice round: back to the level it was started from, otherwise to the home page.
+  const leaveRound = () => (plan?.levelId ? openLevel(plan.levelId) : goHome());
 
-    if (authUser) {
-      // Signed in: the database does the XP + streak maths (award_xp in schema.sql), and every
-      // device sees the result through Realtime.
-      const { row, error } = await awardXp(supabase, earned);
-      if (error) {
-        setSyncNote(
-          isMissingSchema(error)
-            ? "Couldn't save your XP: the cloud database isn't set up yet (run supabase/schema.sql in Supabase)."
-            : `Couldn't save your XP to the cloud: ${error.message}`
-        );
-        if (isMissingSchema(error)) setCloud({ status: "setup" });
-      } else if (row) {
-        setMe(row);
-        upsertPlayer(row);
-      }
-    } else {
-      // Guest: progress stays on this device. Streak: +1 if last active yesterday, unchanged if
-      // today, otherwise restart at 1.
-      setGuest((g) => {
-        let streak = 1;
-        if (g.lastActive === todayKey()) streak = Math.max(g.streak, 1);
-        else if (g.lastActive === todayKey(-1)) streak = g.streak + 1;
-        return { xp: g.xp + earned, streak, lastActive: todayKey() };
-      });
+  async function savePractice(info, id, forLevel) {
+    setSaving(true);
+    setSyncNote("");
+    const res = await award("practice", id, {
+      correct: info.correct,
+      total: info.total,
+      hearts_left: info.heartsLeft,
+      ...(forLevel ? { level_id: forLevel } : {}),
+    });
+    setSaving(false);
+    if (!res.ok) {
+      setEarnedXp(null);
+      setSyncNote(res.error);
+      return;
     }
+    setEarnedXp(res.xp);
+    setEarnedPoints(res.points);
+  }
+
+  function handleComplete(info) {
+    setEndInfo(info);
+    setEarnedXp(null);
+    setEarnedPoints(0);
+    setScreen("complete");
+    // Remember exactly what to re-send: the SAME round id, so "Retry saving" can never pay twice.
+    const id = roundId;
+    const forLevel = plan?.levelId ?? null;
+    pendingSaveRef.current = () => savePractice(info, id, forLevel);
+    pendingSaveRef.current();
   }
 
   function handleGameOver(info) {
     setEndInfo(info);
     setScreen("gameover");
+  }
+
+  async function handleRefreshLeague() {
+    setRefreshing(true);
+    await refreshLeague();
+    setRefreshing(false);
   }
 
   /* ---------------- render ---------------- */
@@ -1704,21 +1796,64 @@ export default function Page() {
               key={quizKey}
               title={plan?.kind === "mixed" ? "Mixed Practice Challenge" : plan?.entry?.title ?? ""}
               session={session}
-              onExit={() => goHome()}
+              onExit={leaveRound}
               onGameOver={handleGameOver}
               onComplete={handleComplete}
             />
           ) : screen === "gameover" ? (
-            <GameOver info={endInfo} onRetry={() => startPlan(plan)} onHome={() => goHome()} />
+            <GameOver info={endInfo} onRetry={() => startPlan(plan)} onHome={leaveRound} />
           ) : screen === "complete" ? (
             <Complete
               info={endInfo}
               earnedXp={earnedXp}
+              earnedPoints={earnedPoints}
+              saving={saving}
               rank={myRank}
               signedIn={!!authUser}
               syncNote={syncNote}
-              onHome={() => goHome()}
+              onRetrySave={() => pendingSaveRef.current?.()}
+              backLabel={plan?.levelId ? "BACK TO LEVEL" : "CONTINUE"}
+              onHome={leaveRound}
               onLeaderboard={() => goHome("leaderboard")}
+            />
+          ) : screen === "example" && activeLevel ? (
+            <WorkedExample
+              level={activeLevel}
+              examples={EXAMPLES[activeLevel.id] ?? []}
+              award={award}
+              onExit={() => openLevel(activeLevel.id)}
+              onBack={() => openLevel(activeLevel.id)}
+            />
+          ) : screen === "mission" && activeLevel && MISSIONS[activeLevel.id] ? (
+            <Mission
+              mission={MISSIONS[activeLevel.id]}
+              level={activeLevel}
+              award={award}
+              onExit={() => openLevel(activeLevel.id)}
+              onBack={() => openLevel(activeLevel.id)}
+            />
+          ) : screen === "story" && activeLevel && videoById(storyId) ? (
+            <VideoLesson
+              key={storyId}
+              video={videoById(storyId)}
+              level={activeLevel}
+              award={award}
+              onExit={() => openLevel(activeLevel.id)}
+              onBack={() => openLevel(activeLevel.id)}
+            />
+          ) : screen === "assessment" && activeLevel && assessment ? (
+            <Assessment
+              key={assessment.key}
+              level={activeLevel}
+              nextLevel={LEVELS[LEVELS.findIndex((l) => l.id === activeLevel.id) + 1] ?? null}
+              questions={assessment.questions}
+              config={config}
+              alreadyPassed={assessment.alreadyPassed}
+              award={award}
+              onExit={() => openLevel(activeLevel.id)}
+              onBack={() => goHome()}
+              onReviewExample={() => setScreen("example")}
+              onRetry={() => startAssessment(activeLevel)}
             />
           ) : (
             <>
@@ -1735,6 +1870,23 @@ export default function Page() {
               />
 
               <main className="container">
+                {authNotice && (
+                  <p className="notice error" role="alert">
+                    {authNotice}{" "}
+                    <button className="link-btn" onClick={() => setAuthNotice("")}>Dismiss</button>
+                  </p>
+                )}
+
+                {screen === "level" && activeItem && activeItem.status !== "locked" ? (
+                  <LevelHub
+                    item={activeItem}
+                    config={config}
+                    signedIn={!!authUser}
+                    onBack={() => goHome()}
+                    onStart={(activity, extra) => startActivity(activeItem.level.id, activity, extra)}
+                  />
+                ) : (
+                <>
                 <nav className="tabs" role="tablist">
                   <button
                     role="tab"
@@ -1764,9 +1916,29 @@ export default function Page() {
                     cloud={cloud}
                     hero={hero}
                     onPieterQuip={handlePieterQuip}
+                    pathSlot={
+                      <PathSection
+                        statuses={statuses}
+                        next={nextUp}
+                        profile={profile}
+                        signedIn={!!authUser}
+                        loading={keysLoading}
+                        onOpenLevel={openLevel}
+                        onContinue={() => nextUp && startActivity(nextUp.level.id, nextUp.activity)}
+                      />
+                    }
                   />
                 ) : (
-                  <Leaderboard league={league} user={user} onOpenAuth={() => setAuthOpen(true)} cloud={cloud} />
+                  <Leaderboard
+                    league={league}
+                    user={user}
+                    onOpenAuth={() => setAuthOpen(true)}
+                    cloud={cloud}
+                    onRefresh={handleRefreshLeague}
+                    refreshing={refreshing}
+                  />
+                )}
+                </>
                 )}
               </main>
             </>

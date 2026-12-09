@@ -1,5 +1,6 @@
 import { Nunito } from "next/font/google";
 import "./globals.css";
+import "./progression.css"; // learning path, missions, videos, assessments (built on globals.css tokens)
 
 const nunito = Nunito({
   subsets: ["latin"],

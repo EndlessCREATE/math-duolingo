@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test": "node scripts/validate-content.mjs && node scripts/test-cloud.mjs"
   },
   "dependencies": {
     "@supabase/server": "^1.9.2",
