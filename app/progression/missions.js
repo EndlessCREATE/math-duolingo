@@ -28,15 +28,15 @@ export const MISSIONS = {
     levelId: "numbers",
     title: "The Toll Bridge Test",
     scene:
-      "Baron Von Fudge has locked the bridge out of Fraction Falls. His new rule: only RATIONAL numbers may be paid as a toll. Thingaling and Tenta need to sort the coins, and fast!",
+      "Glitch has locked the bridge out of Fraction Falls. His new rule: only RATIONAL numbers may be paid as a toll. Stevo and Kiki need to sort the coins, and fast!",
     objective: "Pick a method, then find the one irrational coin hiding in the toll box.",
     decision: {
-      prompt: "How will Thingaling check whether a coin is rational?",
+      prompt: "How will Stevo check whether a coin is rational?",
       options: [
         {
           label: "Check each number: does its decimal stop or repeat, or is it the root of a perfect square?",
           quality: "best",
-          feedback: "Smart! That test works for every coin. Tenta hands you an extra hint.",
+          feedback: "Smart! That test works for every coin. Kiki hands you an extra hint.",
         },
         {
           label: "Type it into a calculator and see if the digits look like they stop.",
@@ -90,7 +90,7 @@ export const MISSIONS = {
     levelId: "algebra",
     title: "The Price Tag Puzzle",
     scene:
-      "In Variable Village every price is a puzzle. Baron Von Fudge has priced 3 shirts at (x + 4) coins each and a hat at (2x − 1) coins. The cashier will only accept ONE simplified total.",
+      "In Variable Village every price is a puzzle. Glitch has priced 3 shirts at (x + 4) coins each and a hat at (2x − 1) coins. The cashier will only accept ONE simplified total.",
     objective: "Choose your first move, then simplify the shopping bill.",
     decision: {
       prompt: "What is the smartest first move for the total 3(x + 4) + (2x − 1)?",
@@ -98,7 +98,7 @@ export const MISSIONS = {
         {
           label: "Expand 3(x + 4) first, then collect like terms.",
           quality: "best",
-          feedback: "Exactly. Brackets first, then tidy up. Tenta slips you an extra hint.",
+          feedback: "Exactly. Brackets first, then tidy up. Kiki slips you an extra hint.",
         },
         {
           label: "Add everything straight away: 3 + x + 4 + 2x − 1.",
@@ -140,7 +140,7 @@ export const MISSIONS = {
     levelId: "equations",
     title: "The Balance Door",
     scene:
-      "At Balance Bay the harbour door only opens when the scale in front of it is solved. Today it reads 4(x + 3) = 36. Baron Von Fudge is timing you!",
+      "At Balance Bay the harbour door only opens when the scale in front of it is solved. Today it reads 4(x + 3) = 36. Glitch is timing you!",
     objective: "Choose the shortest route to x, then open the door.",
     decision: {
       prompt: "Which route to solve 4(x + 3) = 36 is the most efficient?",
@@ -148,7 +148,7 @@ export const MISSIONS = {
         {
           label: "Divide both sides by 4 first, to get x + 3 = 9.",
           quality: "best",
-          feedback: "Efficient! Skipping the expansion saves a whole step. Tenta gives you a bonus hint.",
+          feedback: "Efficient! Skipping the expansion saves a whole step. Kiki gives you a bonus hint.",
         },
         {
           label: "Expand the bracket first (4x + 12 = 36), then carry on.",
@@ -209,7 +209,7 @@ export const MISSIONS = {
     levelId: "proportion",
     title: "The Method Matcher",
     scene:
-      "The castle moat at Ratio Ridge is flooding! 4 pumps would drain it in 15 hours. Baron Von Fudge sneers: “Just add 2 more pumps. How long NOW?” Choosing the wrong type of proportion will sink the village.",
+      "The castle moat at Ratio Ridge is flooding! 4 pumps would drain it in 15 hours. Glitch sneers: “Just add 2 more pumps. How long NOW?” Choosing the wrong type of proportion will sink the village.",
     objective: "Match the right proportion method to the problem, then drain the moat.",
     decision: {
       prompt: "4 pumps take 15 hours. How will you work out the time for 6 pumps?",
@@ -217,7 +217,7 @@ export const MISSIONS = {
         {
           label: "Inverse proportion: pumps × hours stays the same (4 × 15 = 60).",
           quality: "best",
-          feedback: "Yes! More pumps means less time. Tenta hands you an extra hint.",
+          feedback: "Yes! More pumps means less time. Kiki hands you an extra hint.",
         },
         {
           label: "Unit method: one pump would need 60 hours, so share 60 hours between 6 pumps.",
@@ -276,7 +276,7 @@ export const MISSIONS = {
     levelId: "lines",
     title: "The Bridge Planner",
     scene:
-      "Gradient Gorge is too wide to cross, so Thingaling and Tenta must build a straight bridge. Baron Von Fudge has fixed two posts at A(1, 4) and B(3, 10), and the bridge has to pass through both.",
+      "Gradient Gorge is too wide to cross, so Stevo and Kiki must build a straight bridge. Glitch has fixed two posts at A(1, 4) and B(3, 10), and the bridge has to pass through both.",
     objective: "Plan your route to the equation of the bridge, then check a point further along.",
     decision: {
       prompt: "What is the most efficient first step to find the bridge's equation?",
@@ -284,7 +284,7 @@ export const MISSIONS = {
         {
           label: "Work out the gradient with (y₂ − y₁) ÷ (x₂ − x₁).",
           quality: "best",
-          feedback: "That is the key first step. Tenta rewards you with a hint.",
+          feedback: "That is the key first step. Kiki rewards you with a hint.",
         },
         {
           label: "Plot both points on a grid and read the gradient from the picture.",
@@ -339,7 +339,7 @@ export const MISSIONS = {
     levelId: "pythagoras",
     title: "The Ladder Rescue",
     scene:
-      "A kitten is stuck on a ledge at Hypotenuse Heights! Baron Von Fudge has moved the rescue ladder 9 m away from the wall. The ladder is 15 m long, and Thingaling needs to know how high it reaches.",
+      "A kitten is stuck on a ledge at Hypotenuse Heights! Glitch has moved the rescue ladder 9 m away from the wall. The ladder is 15 m long, and Stevo needs to know how high it reaches.",
     objective: "Set up the right triangle, find the height, then check a second rescue.",
     decision: {
       prompt: "How will you set up the ladder problem?",
@@ -347,12 +347,12 @@ export const MISSIONS = {
         {
           label: "Sketch the triangle and label the sides. The ladder is the hypotenuse (c = 15).",
           quality: "best",
-          feedback: "A labelled sketch prevents most mistakes. Tenta gives you an extra hint.",
+          feedback: "A labelled sketch prevents most mistakes. Kiki gives you an extra hint.",
         },
         {
           label: "Use a² + b² = c² with c = 15 straight away and subtract to find the height.",
           quality: "best",
-          feedback: "Correct setup, nicely done. Tenta gives you an extra hint.",
+          feedback: "Correct setup, nicely done. Kiki gives you an extra hint.",
         },
         {
           label: "Add the squares: 9² + 15², because Pythagoras means adding.",

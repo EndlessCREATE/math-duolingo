@@ -5,7 +5,7 @@
 //   * structure of levels, worked examples, missions and story videos
 //   * every answer is among its choices, choices are unique
 //   * the MATHS of every worked example / mission / video challenge, re-computed independently
-//   * story videos: start with "In this town…", 20-60 s, 1-2 per level
+//   * story videos: one episode per level, each with an intro and an ending file
 //   * progression rules (unlock order, assessment gating) and the guest reward maths
 //   * the question generators still produce well-formed questions
 // Exits with code 1 if anything fails.
@@ -14,8 +14,7 @@
 import { LEVELS, ACTIVITIES } from "../app/progression/levels.js";
 import { EXAMPLES } from "../app/progression/examples.js";
 import { MISSIONS } from "../app/progression/missions.js";
-import { VIDEOS, VIDEO_RULES } from "../app/progression/videos.js";
-import { buildTimeline, validateVideo } from "../app/progression/videoTimeline.js";
+import { VIDEOS, VIDEO_RULES, validateVideo } from "../app/progression/videos.js";
 import { DEFAULT_CONFIG, mergeConfig, passMark, GAME_RULES } from "../app/progression/config.js";
 import { levelStatuses, nextStep, applyGuestActivity, EMPTY_GUEST, ledgerKey } from "../app/progression/progress.js";
 import { TOPIC_DEFS, buildTopicSession } from "../app/generators.js";
@@ -234,12 +233,9 @@ section("Story videos");
 for (const v of VIDEOS) {
   const problems = validateVideo(v, levelIds);
   ok(problems.length === 0, problems.join("; "));
-  const t = buildTimeline(v);
-  console.log(`  • ${v.id.padEnd(18)} ${t.duration.toFixed(1).padStart(5)}s  (${t.cues.length} cues, challenge at ${t.challengeAt.toFixed(1)}s, ${t.timing})`);
-  ok(t.challengeAt > 0 && t.challengeAt < t.duration, `${v.id}: challenge happens inside the video`);
-  ok(t.cues.every((c) => ["hero", "sidekick", "villain"].includes(c.who)), `${v.id}: only known characters speak`);
-  ok(v.lines.some((l) => l.who === "sidekick" && /eight arms, zero panic/i.test(l.text ?? "")), `${v.id}: the sidekick says the catchphrase`);
-  ok(v.lines.some((l) => l.who === "villain"), `${v.id}: the villain appears`);
+  console.log(`  • ${v.id.padEnd(18)} intro: ${v.introSrc}   ending: ${v.endingSrc}`);
+  ok(v.introSrc !== v.endingSrc, `${v.id}: two different video files (intro + ending)`);
+  ok(v.introSrc.includes(v.levelId) && v.endingSrc.includes(v.levelId), `${v.id}: file names mention the level`);
 }
 {
   const V = Object.fromEntries(VIDEOS.map((v) => [v.id, v.challenge]));

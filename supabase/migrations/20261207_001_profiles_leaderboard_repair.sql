@@ -63,14 +63,14 @@ drop policy if exists "players create their own profile" on public.profiles;
 create policy "players create their own profile"
   on public.profiles for insert
   to authenticated
-  with check (auth.uid() = id and xp = 0 and points = 0 and level = 1 and streak = 0);
+  with check (auth.uid()::text = id::text and xp = 0 and points = 0 and level = 1 and streak = 0);
 
 drop policy if exists "players rename themselves" on public.profiles;
 create policy "players rename themselves"
   on public.profiles for update
   to authenticated
-  using (auth.uid() = id)
-  with check (auth.uid() = id);
+  using (auth.uid()::text = id::text)
+  with check (auth.uid()::text = id::text);
 
 -- Column-level privileges are the second lock: even with a permissive policy the API
 -- roles can only touch the columns listed here.
@@ -152,7 +152,7 @@ drop policy if exists "players read their own activity" on public.activity_log;
 create policy "players read their own activity"
   on public.activity_log for select
   to authenticated
-  using (user_id = auth.uid());
+  using (user_id::text = auth.uid()::text);
 
 revoke all on public.activity_log from anon, authenticated;
 grant select on public.activity_log to authenticated;
@@ -292,7 +292,7 @@ begin
   select coalesce(sum(xp), 0), coalesce(sum(points), 0)
     into v_used_xp, v_used_pts
     from public.activity_log
-   where user_id = uid
+   where user_id::text = uid::text
      and created_at >= (today::timestamp at time zone 'utc');
 
   v_xp  := least(v_xp,  greatest(0, v_xp_cap  - v_used_xp));
@@ -309,8 +309,8 @@ begin
 
   if v_rows = 0 then
     -- duplicate submission: change nothing, tell the client what happened the first time
-    select detail into stored from public.activity_log where user_id = uid and activity_key = v_key;
-    select * into me from public.profiles where id = uid;
+    select detail into stored from public.activity_log where user_id::text = uid::text and activity_key = v_key;
+    select * into me from public.profiles where id::text = uid::text;
     return jsonb_build_object(
       'profile',   to_jsonb(me),
       'xp',        0,
@@ -349,13 +349,13 @@ begin
     end if;
   end if;
 
-  select level into v_old_lvl from public.profiles where id = uid;
+  select level into v_old_lvl from public.profiles where id::text = uid::text;
 
   update public.profiles
      set xp          = xp + v_xp,
          points      = points + v_pts,
          level       = 1 + (select count(*) from public.activity_log
-                             where user_id = uid and kind = 'assessment_pass'),
+                             where user_id::text = uid::text and kind = 'assessment_pass'),
          streak      = case
                          when last_active = today     then greatest(streak, 1)
                          when last_active = today - 1 then streak + 1
@@ -363,7 +363,7 @@ begin
                        end,
          last_active = today,
          updated_at  = now()
-   where id = uid
+   where id::text = uid::text
   returning * into me;
 
   if not found then
@@ -422,7 +422,7 @@ begin
     exception
       when unique_violation then
         -- either this id already has a row (done) or the username is taken (try the next)
-        if exists (select 1 from public.profiles where id = new.id) then
+        if exists (select 1 from public.profiles where id::text = new.id::text) then
           exit;
         end if;
         n := n + 1;
@@ -459,7 +459,7 @@ begin
   for u in
     select a.id, a.email, a.raw_user_meta_data
       from auth.users a
-      left join public.profiles p on p.id = a.id
+      left join public.profiles p on p.id::text = a.id::text
      where p.id is null
   loop
     base := coalesce(

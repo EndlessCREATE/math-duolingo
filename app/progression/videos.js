@@ -1,68 +1,67 @@
 // ---------------------------------------------------------------------------
-// STORY VIDEOS — "In this town…" mission stories
+// STORY VIDEOS: one episode per level, TWO video files per episode
 //
-// HOW TO ADD OR UPDATE A VIDEO (no code changes needed outside this file):
+//   intro video  ->  the player answers the question  ->  (only if CORRECT) ending video
 //
-//   1. Copy an entry below and give it a new unique `id` (letters, numbers, - and _ only).
-//      Set `levelId` to a level id from levels.js. Rules: 1 to 2 videos per level, each
-//      20 to 60 seconds, always starting with "In this town…".
-//   2. Write the story in `lines`. Each line is { who, text, pause? }:
-//        who   "hero" (Thingaling, first-person narrator), "sidekick" (Tenta) or "villain"
-//              (Baron Von Fudge). Characters live in CHARACTERS and must stay consistent.
-//        pause seconds of silence after the line (use it for dramatic beats)
-//      Put exactly ONE `{ challenge: true }` entry in `lines`: the video pauses there and the
-//      student answers the challenge. Lines after it are the "reveal + twist" and play once the
-//      student has answered.
-//   3. Fill in `challenge` (question, choices, answer, explain[]). The story must give the
-//      viewer everything needed to solve it, and it must NOT be a question from the live
-//      question bank (Google Sheet or generators).
-//   4. When the rendered 3D video exists: upload it (for example to /public/videos/<id>.mp4, or
-//      any hosted URL), then set `src` (and optionally `poster`). Provide real timings by adding
-//      `captions` (see below) and `challengeAt`. Until `src` is set, OctoPi plays the animated
-//      "storyboard" version of the script (characters + word-by-word captions) so the whole
-//      lesson flow already works.
+//   * The intro plays first and ends right before the question.
+//   * The player then answers on the website. A wrong answer never replays a video: the
+//     wrong choice is greyed out and the player simply tries again.
+//   * The ending video only plays after a correct answer.
+//   * Captions are burned into the videos themselves; the website shows none.
 //
-//   Optional exact caption timing for a real video file:
-//      captions: [{ who, text, start: 0, end: 3.2, words: [{ w: "In", t: 0 }, { w: "this", t: 0.3 }, …] }]
-//      (`words` is optional; without it the words of a cue are spread evenly across start→end)
-//      challengeAt: 31.5          // seconds into the video where it pauses for the challenge
-//      durationSeconds: 42        // real length of the file
+// HOW TO ADD YOUR VIDEOS (no code changes needed):
+//   Put the two files for each level in  public/videos/  with exactly these names:
 //
-// `node scripts/validate-content.mjs` checks every video (length, "In this town…", challenge).
+//       numbers-intro.mp4      numbers-ending.mp4
+//       algebra-intro.mp4      algebra-ending.mp4
+//       equations-intro.mp4    equations-ending.mp4
+//       proportion-intro.mp4   proportion-ending.mp4
+//       lines-intro.mp4        lines-ending.mp4
+//       pythagoras-intro.mp4   pythagoras-ending.mp4
+//
+//   Optional: a thumbnail at public/videos/<level>-poster.jpg (set `poster` below).
+//   If a file is missing, the player shows a small "video coming soon" card with a Continue
+//   button, so the lesson still works while you add videos one by one.
+//
+//   Where to cut each episode (script: video-scripts/OctoPi-video-prompts-copy-paste.md):
+//     intro  = everything up to and including the sidekick asking the question
+//     ending = the reveal and the cliffhanger after the pause
+//
+// To host a video elsewhere (YouTube is NOT supported, only direct .mp4 links), set `introSrc`
+// / `endingSrc` to the full https URL instead.
+//
+// `node scripts/validate-content.mjs` checks every entry (ids, challenge, answer in the choices).
 // ---------------------------------------------------------------------------
 
-/** Recurring cast. Keep names, looks and catchphrases the same in every video. */
+/** Recurring cast (used for the "coming soon" placeholder). Keep consistent with the scripts. */
 export const CHARACTERS = {
   hero: {
-    name: "Thingaling",
+    name: "Stevo",
     role: "Hero and narrator",
-    trait: "Funny, curious and relatable.",
+    trait: "Blocky builder in a green hoodie and yellow hard hat. Funny, curious and relatable.",
     face: "😄",
     color: "#22c55e",
   },
   sidekick: {
-    name: "Tenta",
+    name: "Kiki",
     role: "Sidekick",
-    trait: "A tiny, brave octopus.",
+    trait: "Small blocky girl in a purple octopus hat with eight wiggling tentacles. Brave and quick.",
     catchphrase: "Eight arms, zero panic!",
     face: "🐙",
     color: "#a855f7",
   },
   villain: {
-    name: "Baron Von Fudge",
+    name: "Glitch",
     role: "Villain",
-    trait: "Bends the town's rules into maths traps.",
+    catchphrase: "Error… YOUR answer!",
+    trait: "Black-and-red blocky figure with a cracked, flickering TV head. Bends Blockville's rules into maths traps.",
     face: "😈",
     color: "#ef4444",
   },
 };
 
 export const VIDEO_RULES = {
-  minSeconds: 20,
-  maxSeconds: 60,
-  maxPerLevel: 2,
-  wordsPerSecond: 3.0, // speaking speed used to time the storyboard version
-  openingLine: /^in this town,?/i,
+  maxPerLevel: 1, // one episode per level (each episode = an intro file + an ending file)
 };
 
 export const VIDEOS = [
@@ -70,24 +69,10 @@ export const VIDEOS = [
     id: "numbers-story",
     levelId: "numbers",
     title: "The Badge Gate",
-    description: "Every number needs a badge to cross the bridge. Which coin gets the green one?",
-    src: "", // e.g. "/videos/numbers-story.mp4" once the 3D render exists
+    description: "Glitch has locked the bridge. Every number needs a badge to cross. Which coin gets the green one?",
+    introSrc: "/videos/numbers-intro.mp4",
+    endingSrc: "/videos/numbers-ending.mp4",
     poster: "",
-    lines: [
-      { who: "hero", text: "In this town, every number needs a badge to cross the bridge." },
-      { who: "hero", text: "Fractions get a green badge. Never-ending, never-repeating numbers get a purple one." },
-      {
-        who: "villain",
-        text: "Mwahaha! Only green badges may pass! Today's coins: root fifty, pi over two, root of forty-nine over four, or zero point one zero one zero zero one forever.",
-        pause: 0.4,
-      },
-      { who: "sidekick", text: "Eight arms, zero panic!" },
-      { who: "hero", text: "Rule: a number is a fraction if it stops, repeats, or is the root of a perfect square, or of a fraction of perfect squares." },
-      { who: "sidekick", text: "Which coin gets the green badge?", pause: 0.6 },
-      { challenge: true },
-      { who: "hero", text: "Root of forty-nine over four is seven over two. Green badge!" },
-      { who: "villain", text: "Curses! But wait… every price in town is now an algebra puzzle!" },
-    ],
     challenge: {
       question: "Which coin gets the green badge, because it can be written as a fraction?",
       choices: ["√50", "π ÷ 2", "√(49/4)", "0.1010010001… (never repeats)"],
@@ -104,21 +89,11 @@ export const VIDEOS = [
   {
     id: "algebra-story",
     levelId: "algebra",
-    title: "The Algebraic Price Tags",
-    description: "In Variable Village every object has an algebraic price. Help Thingaling pay the bill.",
-    src: "",
+    title: "The Price Tag Market",
+    description: "In Blockville's market every object has an algebraic price. Help Stevo and Kiki pay the bill.",
+    introSrc: "/videos/algebra-intro.mp4",
+    endingSrc: "/videos/algebra-ending.mp4",
     poster: "",
-    lines: [
-      { who: "hero", text: "In this town, every object has an algebraic price." },
-      { who: "hero", text: "A sandwich costs three x plus four coins. A drink costs x minus five coins." },
-      { who: "sidekick", text: "Eight arms, zero panic! We need two sandwiches and one drink." },
-      { who: "villain", text: "Mwahaha! The cashier accepts ONE simplified total. No brackets allowed!", pause: 0.4 },
-      { who: "hero", text: "Tip: multiply the number outside the bracket by everything inside, then add the matching terms." },
-      { who: "sidekick", text: "What is the total price?", pause: 0.6 },
-      { challenge: true },
-      { who: "hero", text: "Two times three x plus four is six x plus eight. Add x minus five: seven x plus three!" },
-      { who: "villain", text: "Argh! Then solve THIS: my harbour door only opens when both sides are equal!" },
-    ],
     challenge: {
       question: "Two sandwiches cost (3x + 4) coins each and one drink costs (x − 5) coins. Simplify the total price.",
       expr: "2(3x + 4) + (x − 5)",
@@ -137,19 +112,9 @@ export const VIDEOS = [
     levelId: "equations",
     title: "The Door of Heavy Bags",
     description: "A door that only opens when both pans weigh the same. How heavy is one bag?",
-    src: "",
+    introSrc: "/videos/equations-intro.mp4",
+    endingSrc: "/videos/equations-ending.mp4",
     poster: "",
-    lines: [
-      { who: "hero", text: "In this town, every door is a balance scale, and it only opens when both sides weigh the same." },
-      { who: "hero", text: "The left pan holds four bags and seven coins. The right pan holds two bags and nineteen coins." },
-      { who: "sidekick", text: "Eight arms, zero panic! Every bag weighs the same." },
-      { who: "villain", text: "Mwahaha! Find the weight of one bag, or the door stays locked!", pause: 0.4 },
-      { who: "hero", text: "Do the same thing to both pans and the scale stays balanced." },
-      { who: "sidekick", text: "How many coins does one bag weigh?", pause: 0.6 },
-      { challenge: true },
-      { who: "hero", text: "Take two bags from each pan. Two bags equal twelve coins, so one bag is six!" },
-      { who: "villain", text: "Hmph! But my pizza ovens are next, and they need PERFECT proportion!" },
-    ],
     challenge: {
       question: "Left pan: 4 bags and 7 coins. Right pan: 2 bags and 19 coins. The scale balances. How many coins does one bag weigh?",
       expr: "4b + 7 = 2b + 19",
@@ -168,20 +133,10 @@ export const VIDEOS = [
     id: "proportion-story",
     levelId: "proportion",
     title: "The Pizza Proportion",
-    description: "Baron Von Fudge sends chefs away. How long will the giant pizza take now?",
-    src: "",
+    description: "Glitch sends chefs away. How long will the giant pizza take now?",
+    introSrc: "/videos/proportion-intro.mp4",
+    endingSrc: "/videos/proportion-ending.mp4",
     poster: "",
-    lines: [
-      { who: "hero", text: "In this town, every pizza must be baked in perfect proportion." },
-      { who: "hero", text: "Five chefs bake the giant pizza in twelve minutes. Every chef works at the same speed." },
-      { who: "villain", text: "Mwahaha! I'm sending two chefs away! Only three are left!", pause: 0.4 },
-      { who: "sidekick", text: "Eight arms, zero panic! Fewer chefs means more time." },
-      { who: "hero", text: "The total chef work stays the same, so multiply chefs by minutes." },
-      { who: "sidekick", text: "How long will three chefs take?", pause: 0.6 },
-      { challenge: true },
-      { who: "hero", text: "Five times twelve is sixty chef-minutes. Sixty divided by three is twenty minutes!" },
-      { who: "villain", text: "Fine! But my next trap is a perfectly straight road with a secret equation!" },
-    ],
     challenge: {
       question: "5 chefs bake the giant pizza in 12 minutes. Every chef works at the same speed. How long do 3 chefs take?",
       choices: ["20 minutes", "7.2 minutes", "10 minutes", "36 minutes"],
@@ -198,20 +153,10 @@ export const VIDEOS = [
     id: "lines-story",
     levelId: "lines",
     title: "The Straight Road",
-    description: "Every road in town is a straight line. Which equation does the Baron's road follow?",
-    src: "",
+    description: "Every road in town is a straight line. Which equation does Glitch's road follow?",
+    introSrc: "/videos/lines-intro.mp4",
+    endingSrc: "/videos/lines-ending.mp4",
     poster: "",
-    lines: [
-      { who: "hero", text: "In this town, every road must be a perfectly straight line." },
-      { who: "hero", text: "The Baron's road starts at the point zero, two, and passes through the point three, eleven." },
-      { who: "villain", text: "Mwahaha! Give me its equation, y equals m x plus c, or I tilt the road!", pause: 0.4 },
-      { who: "sidekick", text: "Eight arms, zero panic!" },
-      { who: "hero", text: "Gradient is rise over run. And c is where the road crosses the y axis." },
-      { who: "sidekick", text: "Which equation is the road?", pause: 0.6 },
-      { challenge: true },
-      { who: "hero", text: "The rise is nine and the run is three, so the gradient is three. It crosses at two: y equals three x plus two!" },
-      { who: "villain", text: "Gah! Then try THIS: every ladder in my town must be exactly the right length!" },
-    ],
     challenge: {
       question: "A straight road passes through (0, 2) and (3, 11). Which equation describes it?",
       choices: ["y = 3x + 2", "y = 2x + 3", "y = 9x + 2", "y = 3x + 11"],
@@ -229,19 +174,9 @@ export const VIDEOS = [
     levelId: "pythagoras",
     title: "The Window Ladder",
     description: "A ladder, a wall and a very high window. How high does the ladder reach?",
-    src: "",
+    introSrc: "/videos/pythagoras-intro.mp4",
+    endingSrc: "/videos/pythagoras-ending.mp4",
     poster: "",
-    lines: [
-      { who: "hero", text: "In this town, every ladder must be exactly long enough to reach its window." },
-      { who: "hero", text: "This ladder is twenty-six metres long, and its foot stands ten metres from the wall." },
-      { who: "villain", text: "Mwahaha! Tell me how high the window is, or the ladder falls!", pause: 0.4 },
-      { who: "sidekick", text: "Eight arms, zero panic! The ladder is the longest side." },
-      { who: "hero", text: "The squares of the two short sides add up to the square of the longest side." },
-      { who: "sidekick", text: "How high is the window?", pause: 0.6 },
-      { challenge: true },
-      { who: "hero", text: "Twenty-six squared is six hundred seventy-six. Ten squared is a hundred. Subtract and square root: twenty-four metres!" },
-      { who: "sidekick", text: "Wait… who is that standing behind the Baron?", pause: 0.8 },
-    ],
     challenge: {
       question: "A 26 m ladder leans against a vertical wall with its foot 10 m from the wall. How high up the wall does it reach?",
       choices: ["24 m", "√776 m (about 27.9 m)", "16 m", "36 m"],
@@ -258,3 +193,29 @@ export const VIDEOS = [
 
 export const videosForLevel = (levelId) => VIDEOS.filter((v) => v.levelId === levelId);
 export const videoById = (id) => VIDEOS.find((v) => v.id === id) ?? null;
+
+/** Problems with a video entry, as readable strings (empty array = valid). */
+export function validateVideo(video, levelIds) {
+  const problems = [];
+  const say = (m) => problems.push(`${video.id}: ${m}`);
+  if (!/^[A-Za-z0-9_-]{1,60}$/.test(video.id ?? "")) say("id must be letters, numbers, - or _");
+  if (!levelIds.includes(video.levelId)) say(`unknown levelId "${video.levelId}"`);
+  if (!video.title) say("missing title");
+  if (!video.description) say("missing description");
+  for (const key of ["introSrc", "endingSrc"]) {
+    if (!video[key]) say(`missing ${key}`);
+    else if (!/^(\/|https:\/\/)\S+\.(mp4|webm)$/i.test(video[key])) say(`${key} must be a /path or https URL ending in .mp4 or .webm`);
+  }
+  if (video.introSrc && video.introSrc === video.endingSrc) say("introSrc and endingSrc must be two different files");
+
+  const c = video.challenge;
+  if (!c) say("missing challenge");
+  else {
+    if (!c.question) say("challenge needs a question");
+    if (!Array.isArray(c.choices) || c.choices.length < 2) say("challenge needs at least 2 choices");
+    else if (new Set(c.choices).size !== c.choices.length) say("challenge choices must be unique");
+    if (!c.choices?.includes(c.answer)) say("challenge answer must match one of the choices exactly");
+    if (!Array.isArray(c.explain) || c.explain.length === 0) say("challenge needs a step-by-step explanation");
+  }
+  return problems;
+}

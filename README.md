@@ -94,10 +94,11 @@ optional bonus. Free practice on the Learn page is never locked.
 * **A level**: add it to `levels.js`, then its worked example (`examples.js`), mission (`missions.js`)
   and video (`videos.js`).
 * **A story video**: copy an entry in `app/progression/videos.js` (the file's header explains every
-  field). 1 to 2 videos per level, 20 to 60 seconds, starting with "In this town…". Until you set `src`
-  to a hosted file the animated storyboard plays. Add `captions` with word timings for exact subtitles.
+  field). Each level has ONE story with TWO video files: `<level>-intro.mp4` (plays before the question)
+  and `<level>-ending.mp4` (plays only after a correct answer). Put them in `public/videos/`. A wrong
+  answer never replays a video; the player just tries again. Captions are part of the videos, not the site.
 * After any content change run `npm test`. It re-computes the maths of every example, mission and video
-  challenge, and checks video lengths and structure.
+  challenge, and checks the video entries' structure.
 
 ## Tests
 

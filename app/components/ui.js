@@ -90,10 +90,10 @@ export function ChoiceList({ choices, selected, onSelect, answer, revealed = fal
         if (revealed) {
           if (choice === answer) state = "correct";
           else if (choice === selected) state = "wrong";
-        } else if (choice === selected) {
-          state = "selected";
         } else if (disabledChoices.includes(choice)) {
           state = "wrong";
+        } else if (choice === selected) {
+          state = "selected";
         }
         return (
           <button

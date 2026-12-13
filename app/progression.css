@@ -409,14 +409,18 @@ html[data-mode="dark"] .lvl-node.completed { color: #04210f; }
 .ms-badge { margin: 0; padding: 6px 16px; border-radius: 999px; background: var(--gold); color: #3c3c3c; font-weight: 900; }
 
 /* ======================================================================
-   STORY VIDEOS
+   STORY VIDEOS (intro video -> question -> ending video; captions live inside the videos)
    ====================================================================== */
 .vid-title { margin: 0 0 4px; font-size: 26px; font-weight: 900; }
 .vid-desc { margin: 0 0 16px; font-weight: 700; color: var(--ink-soft); }
 
+/* The videos are vertical (9:16): show them as a phone-shaped player in the centre. */
 .vid-stage {
   position: relative;
-  aspect-ratio: 16 / 9;
+  width: min(100%, 340px);
+  aspect-ratio: 9 / 16;
+  max-height: 68vh;
+  margin: 0 auto;
   overflow: hidden;
   border: 2px solid var(--edge);
   border-bottom-width: 5px;
@@ -425,39 +429,33 @@ html[data-mode="dark"] .lvl-node.completed { color: #04210f; }
   box-shadow: var(--shadow-card);
 }
 .vid-el { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
-.vid-sky {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at 78% 22%, rgb(255 236 150 / 0.9) 0 7%, transparent 7.5%),
-    linear-gradient(180deg, #5fb5ff 0%, #b9e2ff 58%, #7fd36b 58%, #4fb34a 100%);
-}
-.vid-cast {
-  position: absolute;
-  inset: auto 0 12% 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-evenly;
-  padding: 0 4%;
-}
-.vid-char {
-  --char: #22c55e;
+
+/* Shown while a video file has not been added yet */
+.vid-soon {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  transition: transform 0.2s;
+  gap: 14px;
+  padding: 28px 16px 24px;
+  border: 2px solid var(--edge);
+  border-bottom-width: 5px;
+  border-radius: 22px;
+  background: var(--card);
+  text-align: center;
 }
+.vid-soon-text { margin: 0; font-weight: 800; color: var(--ink-soft); }
+.vid-cast { display: flex; align-items: flex-end; justify-content: center; gap: clamp(10px, 4vw, 28px); }
+.vid-char { --char: #22c55e; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .vid-face {
   display: grid;
   place-items: center;
-  width: clamp(54px, 15vw, 96px);
+  width: clamp(54px, 15vw, 84px);
   aspect-ratio: 1;
   border: 3px solid rgb(255 255 255 / 0.85);
   border-radius: 26%;
   background: linear-gradient(160deg, color-mix(in srgb, var(--char) 70%, #fff), var(--char));
   box-shadow: 0 6px 0 color-mix(in srgb, var(--char) 60%, #000), inset 0 -8px 0 rgb(0 0 0 / 0.1), inset 0 6px 8px rgb(255 255 255 / 0.4);
-  font-size: clamp(28px, 7.5vw, 48px);
+  font-size: clamp(28px, 7.5vw, 42px);
 }
 .vid-name {
   padding: 2px 10px;
@@ -467,83 +465,8 @@ html[data-mode="dark"] .lvl-node.completed { color: #04210f; }
   font-size: 12px;
   font-weight: 900;
 }
-.vid-char.speaking { transform: translateY(-8px) scale(1.08); animation: bob 0.5s ease-in-out infinite alternate; }
-.vid-char.speaking .vid-face { box-shadow: 0 6px 0 color-mix(in srgb, var(--char) 60%, #000), 0 0 0 4px #fff, 0 0 24px var(--char); }
-@keyframes bob { to { transform: translateY(-14px) scale(1.08); } }
 
-.vid-badge {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  max-width: calc(100% - 20px);
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: rgb(0 0 0 / 0.6);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.4px;
-}
-.vid-play {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: none;
-  background: rgb(5 10 25 / 0.45);
-  color: #fff;
-}
-.vid-play span {
-  display: grid;
-  place-items: center;
-  width: 78px;
-  height: 78px;
-  padding-left: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 6px 0 var(--accent-dark), var(--glow);
-  color: var(--on-accent);
-  font-size: 32px;
-}
-.vid-play small { font-size: 13px; font-weight: 900; letter-spacing: 1px; }
-.vid-play:hover span { filter: brightness(1.08); }
-
-.vid-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
-.vid-btn {
-  min-width: 44px;
-  height: 44px;
-  padding: 0 12px;
-  border: 2px solid var(--edge);
-  border-bottom-width: 4px;
-  border-radius: 14px;
-  background: var(--card);
-  font-size: 18px;
-  font-weight: 900;
-  color: var(--ink);
-}
-.vid-btn:hover:not(:disabled) { border-color: var(--accent); }
-.vid-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.vid-btn.cc { font-size: 14px; }
-.vid-btn.cc.on { border-color: var(--accent); background: var(--accent-light); color: var(--accent-ink); }
-.vid-note { margin-left: auto; font-size: 12px; font-weight: 800; color: var(--ink-faint); }
-
-.vid-captions {
-  min-height: 92px;
-  margin-top: 12px;
-  padding: 12px 16px;
-  border: 2px solid var(--edge);
-  border-radius: 18px;
-  background: var(--card);
-}
-.vid-captions.off { visibility: hidden; }
-.vid-captions p { margin: 4px 0 0; font-size: 21px; font-weight: 900; line-height: 1.4; }
-.vid-who { font-size: 12px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; color: var(--ink-soft); }
-.vid-word { color: var(--ink-faint); transition: color 0.12s; }
-.vid-word.on { color: var(--ink); }
-.vid-word.now { color: var(--accent-ink); }
+.vid-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; margin-top: 12px; }
 
 .vid-challenge { margin-top: 22px; padding-top: 6px; border-top: 2px dashed var(--line); }
 .vid-done { margin-top: 18px; text-align: center; font-size: 17px; }
@@ -629,11 +552,11 @@ html[data-mode="dark"] .lvl-node.completed { color: #04210f; }
 @keyframes confettiFall { to { top: 105%; opacity: 0.8; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .confetti, .vid-char.speaking, .ex-step, .ex-answer, .ex-mistake, .levelup-card, .levelup-badge { animation: none; }
+  .confetti, .ex-step, .ex-answer, .ex-mistake, .levelup-card, .levelup-badge { animation: none; }
 }
 
 /* border family used by the base theme: keep the new boxes consistent */
-.ms-hints, .vid-captions, .reward-chip, .as-review:not(.right):not(.wrong), .ex-step, .ms-rules { border-color: var(--edge); }
+.ms-hints, .reward-chip, .as-review:not(.right):not(.wrong), .ex-step, .ms-rules { border-color: var(--edge); }
 
 /* ======================================================================
    LEAGUE EXTRAS
@@ -683,10 +606,7 @@ html[data-mode="dark"] .lvl-node.completed { color: #04210f; }
 
   .ex-prompt { font-size: 19px; }
   .ms-summary { grid-template-columns: 1fr; }
-  .vid-captions p { font-size: 18px; }
-  .vid-note { margin-left: 0; width: 100%; }
   .as-score b { font-size: 52px; }
-  .vid-badge { font-size: 10px; }
 }
 
 @media (max-width: 420px) {

@@ -223,7 +223,7 @@ function MissionRun({ mission, level, award, onExit, onBack, onRestart }) {
         <div className="end-card ms-card">
           <Pieter size={150} mood="happy" />
           <h1 className="end-title">Mission complete! 🧭</h1>
-          <p className="end-text"><b>{mission.title}</b>. Thingaling and Tenta made it through.</p>
+          <p className="end-text"><b>{mission.title}</b>. Stevo and Kiki made it through.</p>
 
           <ul className="ms-summary">
             <li className={best ? "yes" : "no"}>{best ? "✓" : "–"} Best method chosen</li>

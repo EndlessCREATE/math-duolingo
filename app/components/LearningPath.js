@@ -202,7 +202,7 @@ export function LevelHub({ item, config, signedIn, onBack, onStart }) {
         <ActivityRow
           icon="🧭"
           title="Strategy mission"
-          desc="Choose the best method, plan your route and use limited hints wisely to help Thingaling and Tenta."
+          desc="Choose the best method, plan your route and use limited hints wisely to help Stevo and Kiki."
           reward={`+${config.xp.mission} XP · +${config.points.mission_efficient} pts for an efficient run · +${config.points.mission_bonus} pts bonus objective`}
           status={state("mission")}
           cta={progress.done.mission ? "REPLAY" : "START"}
